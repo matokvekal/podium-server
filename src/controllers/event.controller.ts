@@ -84,6 +84,10 @@ export function toEventSummary(event: Event | EventListItem) {
       event.meetingLat != null && event.meetingLon != null
         ? { lat: event.meetingLat, lon: event.meetingLon }
         : null,
+    // The organizer's invitation-image overrides (sql/062), or null = automatic. Not private
+    // (it is styling for a link anyone can already open), so it is on the summary: the share
+    // sheet on a card renders the same invitation the event page does.
+    invitationConfig: event.invitationConfig,
     // Free-text region/area (sql/009-events-area.sql). On the SUMMARY so the edit form
     // prefills it, the "Find Rides" list can sort by it, and a card can show it — the
     // client already sends it on create/PATCH and reads it back here.

@@ -205,3 +205,38 @@ describe("meetingPoint", () => {
     ).toBe(false);
   });
 });
+
+// invitationConfig (sql/062): overrides only; null resets; unknown keys never reach the column.
+describe("invitationConfig", () => {
+  it("accepts a partial override and stamps the shape version", () => {
+    const r = updateEventSchema.safeParse({ invitationConfig: { template: "golden_morning", textSeed: 3 } });
+    expect(r.success).toBe(true);
+    expect(r.data?.invitationConfig).toEqual({ v: 1, template: "golden_morning", textSeed: 3 });
+  });
+
+  it("null resets to automatic and an absent key leaves the stored value alone", () => {
+    expect(updateEventSchema.safeParse({ invitationConfig: null }).data?.invitationConfig).toBeNull();
+    const absent = updateEventSchema.safeParse({ name: "x" });
+    expect("invitationConfig" in (absent.data ?? {})).toBe(false);
+  });
+
+  it("strips unknown keys, including a client-supplied version or ride facts", () => {
+    const r = updateEventSchema.safeParse({
+      invitationConfig: { v: 99, distanceKm: 120, headline: "  Golden hour  " },
+    });
+    expect(r.data?.invitationConfig).toEqual({ v: 1, headline: "Golden hour" });
+  });
+
+  it("rejects an unknown template, a bad image id and over-long text", () => {
+    for (const bad of [
+      { template: "neon" },
+      { imageId: "../etc/passwd" },
+      { headline: "x".repeat(81) },
+      { description: "x".repeat(281) },
+      { textSeed: -1 },
+      { locale: "fr" },
+    ]) {
+      expect(updateEventSchema.safeParse({ invitationConfig: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+});

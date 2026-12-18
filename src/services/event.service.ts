@@ -56,6 +56,7 @@ import {
   updateEvent,
   updateEventCountryRegion,
   updateEventElevationGain,
+  updateEventInvitationConfig,
   updateEventMeetingPoint,
   updateEventChatEnabled,
   updateEventMedalConfig,
@@ -716,6 +717,8 @@ const VISIBILITY_FIELDS = new Set<keyof UpdateEventInput>([
   "showLiveLocations",
   "showHistoryLocations",
   "showResults",
+  // Styling of the shareable picture, not a ride detail: it moves nobody.
+  "invitationConfig",
 ]);
 
 export async function updateEventDetails(
@@ -776,6 +779,12 @@ export async function updateEventDetails(
     throw new ApiError(400, "The start date has already passed - check the day and month");
   }
 
+  // Invitation design first: when its column is missing this throws 503 BEFORE anything else is
+  // written, so a refused save never leaves a half-applied edit behind.
+  if (input.invitationConfig !== undefined) {
+    await updateEventInvitationConfig(eventId, input.invitationConfig);
+  }
+
   const updated = await updateEvent(eventId, input);
   if (!updated) throw new Error(`updateEventDetails: event ${eventId} not found after update`);
   if (reopening) {
@@ -793,6 +802,7 @@ export async function updateEventDetails(
 
   // Meeting-point override — same pattern. `null` clears it back to the route's start point;
   // never touches the route/GPX itself.
+  const wroteInvitation = input.invitationConfig !== undefined;
   const wroteMeetingPoint = input.meetingPoint !== undefined;
   if (input.meetingPoint !== undefined) {
     await updateEventMeetingPoint(eventId, input.meetingPoint);
@@ -939,6 +949,7 @@ export async function updateEventDetails(
     reopening ||
     wroteElevation ||
     wroteMeetingPoint ||
+    wroteInvitation ||
     wrotePromote ||
     wroteChat ||
     wroteMedal ||

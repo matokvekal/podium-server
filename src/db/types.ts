@@ -220,6 +220,12 @@ export interface Event {
   meetingLon: number | null;
 
   /**
+   * The organizer's optional invitation-image customization (sql/062). null = fully automatic.
+   * Holds only overrides — never ride facts. Validated by invitationConfigSchema.
+   */
+  invitationConfig: Record<string, unknown> | null;
+
+  /**
    * PROMOTE (sql/053): shown as a normal card, locked for everyone but the System Admin and the
    * owner. false on every existing event and on a database without the column.
    */
