@@ -20,6 +20,7 @@ import type {
   TrailSeason,
   TrailShade,
 } from "../db/types.js";
+import { ApiError } from "../lib/api-error.js";
 import { logger } from "../lib/logger.js";
 import { isMissingThumbColumn, previewFromStored, type RoutePreview } from "../lib/route-thumb.js";
 import {
@@ -64,6 +65,8 @@ interface EventRow {
   /** sql/050 — absent (undefined) on a database without it. */
   meeting_lat?: number | null;
   meeting_lon?: number | null;
+  /** sql/062 — absent (undefined) on a database without it. */
+  invitation_config?: Record<string, unknown> | null;
   /** sql/053 — absent (undefined) on a database without it. */
   promote_only?: boolean;
   /** sql/055 — absent (undefined) on a database without it. */
@@ -188,6 +191,7 @@ function mapEvent(row: EventRow): Event {
     // use the route's start point", which is exactly today's behaviour on such a database.
     meetingLat: row.meeting_lat ?? null,
     meetingLon: row.meeting_lon ?? null,
+    invitationConfig: row.invitation_config ?? null,
     promoteOnly: row.promote_only ?? false,
     promoteRegistrationMessage: row.promote_registration_message ?? null,
     chatEnabled: row.chat_enabled ?? true,
@@ -1320,6 +1324,8 @@ export interface UpdateEventInput {
    *  null = clear the override (fall back to the route's start point); a value sets it. Never
    *  touches the route/GPX. */
   meetingPoint?: { lat: number; lon: number } | null;
+  /** Handled by updateEventInvitationConfig (sql/062). undefined = leave alone; null = reset to automatic. */
+  invitationConfig?: Record<string, unknown> | null;
   /** PROMOTE (sql/053) — written by the service via updateEventPromoteOnly, not by updateEvent. */
   promoteOnly?: boolean;
   /** PROMOTE message (sql/055) — written via updateEventPromoteMessage. undefined = keep; null = clear. */
@@ -1607,6 +1613,32 @@ export async function updateEventMeetingPoint(
         "events.meeting_lat/meeting_lon missing — run sql/050-events-meeting-point.sql",
       );
       return;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Writes events.invitation_config (sql/062). Own statement, so the core edit path never depends
+ * on the column. `null` clears every customization (the invitation is automatic again).
+ *
+ * A database WITHOUT the column is an explicit 503, never a silent success: the organizer must
+ * not be told their design was saved when it was dropped. (Reads stay tolerant — a missing
+ * column simply reads as null, i.e. automatic.)
+ */
+export async function updateEventInvitationConfig(
+  eventId: string,
+  config: Record<string, unknown> | null,
+): Promise<void> {
+  try {
+    await execute(
+      "UPDATE events SET invitation_config = $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [eventId, config === null ? null : JSON.stringify(config)],
+    );
+  } catch (err) {
+    if (isMissingColumnError(err)) {
+      logger.error({ err }, "events.invitation_config missing — run sql/062-event-invitation-config.sql");
+      throw new ApiError(503, "Saving invitation designs isn't available yet. Your invitation still works automatically.");
     }
     throw err;
   }

@@ -85,6 +85,34 @@ const meetingPoint = z
   .nullable()
   .optional();
 
+/**
+ * The invitation customization (sql/062). Only overrides — every key optional, absent = automatic —
+ * and never ride facts. Unknown keys are stripped so nothing but these ever reaches the column;
+ * `v` is stamped here, not trusted from the client. `null` resets to fully automatic.
+ */
+export const INVITATION_TEMPLATE_IDS = [
+  "italian_escape",
+  "golden_morning",
+  "grand_invitation",
+  "the_experience",
+] as const;
+
+export const invitationConfigSchema = z
+  .object({
+    template: z.enum(INVITATION_TEMPLATE_IDS).optional(),
+    imageId: z
+      .string()
+      .regex(/^[a-z0-9_]{2,48}$/, "imageId must be lowercase letters, digits and underscores")
+      .optional(),
+    headline: z.string().trim().min(1).max(80).optional(),
+    description: z.string().trim().min(1).max(280).optional(),
+    textSeed: z.number().int().min(0).max(9999).optional(),
+    locale: z.enum(["he", "en"]).optional(),
+  })
+  .transform((value) => ({ v: 1 as const, ...value }));
+
+const invitationConfig = invitationConfigSchema.nullable().optional();
+
 /** ISO 3166-1 alpha-2, uppercased on the way in — the same shape used everywhere else. */
 const countryCode = z
   .string()
@@ -315,6 +343,8 @@ export const updateEventSchema = z.object({
   elevationGainM: z.number().nonnegative().max(100000).nullable().optional(),
 
   meetingPoint,
+  // Invitation-image customization (sql/062). Update only: it is set after a ride exists.
+  invitationConfig,
 
   // PROMOTE (sql/053). System Admin only — the service rejects anyone else, even for `false`.
   promoteOnly: z.boolean().optional(),
