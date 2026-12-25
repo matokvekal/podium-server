@@ -10,6 +10,10 @@ const eventHasRecordedRiding = vi.fn();
 const insertEvent = vi.fn();
 
 vi.mock("../db/audit/audit.service.js", () => ({ trackAuditEvent: vi.fn() }));
+vi.mock("../queries/automation.queries.js", () => ({
+  updateEventAutomation: vi.fn(),
+  resetAutoStartClaim: vi.fn(),
+}));
 // A non-creator is checked against event_members for a manager role; here nobody is one.
 vi.mock("../queries/eventManagers.queries.js", () => ({ selectEventMemberRole: async () => null }));
 vi.mock("../queries/event.queries.js", async () => {
