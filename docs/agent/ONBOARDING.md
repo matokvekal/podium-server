@@ -8,6 +8,3 @@ The text of that page is maintained in one place, the client's
 `public/agent/connect/instructions.txt`. The machine-readable contract is
 `GET https://el-nino.site/api/v1/agent` and `GET https://el-nino.site/api/v1/agent/openapi.json`.
 Examples: `docs/agent/examples/`.
-
-Until the next release is deployed, the live page still describes hand registration
-(see `DEPLOYMENT.md`).

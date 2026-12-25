@@ -6,47 +6,49 @@ Public onboarding page: https://el-nino.site/agent/connect
 Not yet verified on production: an authenticated GPX upload and ride creation. The first private
 test ride with a registered token is that check.
 
-## Next release (not deployed)
+## Release 2026-12-25 (deployed)
 
 Meeting points, invitation text, automatic start and finish, self-service authorization.
+Server `31155a1`, client `6d4ab54`. `sql/064`, `065`, `066` applied (1,384 rides unchanged).
 
-1. Back up (`gh workflow run ops-brouter.yml -f action=backup`) and check the backup finished.
-2. Apply, in this order, all additive and safe to rerun:
-   ```bash
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/064-event-meeting-instructions.sql
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/065-ride-automation.sql
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/066-agent-device-authorization.sql
-   ```
-3. Deploy the server, then the client (the new client expects the new endpoints).
-4. Check: `POST /api/v1/agent/device` with `{"agentName":"check"}` returns a code, and
-   https://el-nino.site/agent/authorize asks for sign-in.
-5. Reverse geocoding uses OpenStreetMap Nominatim by default; it receives a route's start
-   coordinates (from the server for agents, from the browser in the ride form). Set
-   `GEOCODER_REVERSE_URL=off` in the server `.env` to disable the server side.
-6. Optional, for per-ride WhatsApp cards: send chat-app crawlers to the preview endpoint. Test
-   with `nginx -t` before reloading. In the `http` block:
+Backups: database `E:\DEV2026\ElNino-backups\prod-2026-12-25-pre064.dump` (restore-rehearsed;
+strip every `SET (pg_attver=...)` line first), app files by the `ops-brouter` backup action,
+nginx site in `/root/nginx-backups/` on the server.
+
+nginx: applied. The crawler `map` is in `/etc/nginx/conf.d/elnino-link-preview.conf`, and the
+`server` block of the `elnino` site has:
 
 ```nginx
-map $http_user_agent $link_preview_bot {
-    default 0;
-    ~*(WhatsApp|facebookexternalhit|Twitterbot|TelegramBot|Slackbot) 1;
-}
-```
-
-and in the `server` block, using the same `proxy_pass` upstream as `location /api/`:
-
-```nginx
-location ~ ^/join/([A-Za-z0-9-]+)$ {
-    if ($link_preview_bot) { rewrite ^/join/(.*)$ /api/v1/link-preview/$1 last; }
+location ~ ^/join/[A-Za-z0-9-]+$ {
+    if ($elnino_link_preview_bot) { rewrite ^/join/(.*)$ /api/v1/link-preview/$1 last; }
     try_files $uri /index.html;
 }
 ```
 
+### Known limitations
+
+- A ride-specific link preview needs a public, active ride; finished and private rides show the
+  generic card. The picture in the preview is the site's default, not the invitation image.
+- Times are absolute instants; rides have no time-zone field of their own.
+- Meeting-place suggestions send the route's start coordinates to OpenStreetMap Nominatim
+  (`GEOCODER_REVERSE_URL=off` disables the server side).
+- Auto finish acts only on live rides. An auto-finished ride counts in statistics only for riders
+  with a check-in or a recorded track.
+- Publishing consent is asked by the assistant; the server cannot verify it.
+
+### Known browser-test failures (elnino-e2e-test)
+
+- `invitation-designer.spec.ts`: the first organizer test fails and the rest of that serial file
+  does not run. It looks for element ids the app no longer has; it failed before this release.
+- `original-flow.spec.ts` "after leaving, the ride page offers to join again": marked as a known
+  defect.
+- The whole suite exceeds the API limit of 300 requests per 15 minutes and then reports false
+  failures. Run one spec file at a time.
+
 ## Connecting assistants
 
-After the next release, users approve their own assistant at `/agent/authorize` and disconnect it
-there. `sql/gilad/agent-tokens.sql` remains for listing, revoking and emergencies. Until then,
-register a token with its ISSUE statement (the user sends the SHA-256 hash only).
+Users approve their own assistant at `/agent/authorize` and disconnect it
+there. `sql/gilad/agent-tokens.sql` remains for listing, revoking and emergencies.
 
 ## Revoke
 
