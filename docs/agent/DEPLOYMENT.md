@@ -6,13 +6,24 @@ Public onboarding page: https://el-nino.site/agent/connect
 Not yet verified on production: an authenticated GPX upload and ride creation. The first private
 test ride with a registered token is that check.
 
-## Next release (not deployed): meeting points and invitation text
+## Next release (not deployed)
 
-1. Back up, then apply `sql/064-event-meeting-instructions.sql` (additive, safe to rerun).
-2. Deploy the server, then the client.
-3. Reverse geocoding uses OpenStreetMap Nominatim by default; it receives a route's start
-   coordinates. Set `GEOCODER_REVERSE_URL=off` in the server `.env` to disable it.
-4. Optional, for per-ride WhatsApp cards: send chat-app crawlers to the preview endpoint. Test
+Meeting points, invitation text, automatic start and finish, self-service authorization.
+
+1. Back up (`gh workflow run ops-brouter.yml -f action=backup`) and check the backup finished.
+2. Apply, in this order, all additive and safe to rerun:
+   ```bash
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/064-event-meeting-instructions.sql
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/065-ride-automation.sql
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/066-agent-device-authorization.sql
+   ```
+3. Deploy the server, then the client (the new client expects the new endpoints).
+4. Check: `POST /api/v1/agent/device` with `{"agentName":"check"}` returns a code, and
+   https://el-nino.site/agent/authorize asks for sign-in.
+5. Reverse geocoding uses OpenStreetMap Nominatim by default; it receives a route's start
+   coordinates (from the server for agents, from the browser in the ride form). Set
+   `GEOCODER_REVERSE_URL=off` in the server `.env` to disable the server side.
+6. Optional, for per-ride WhatsApp cards: send chat-app crawlers to the preview endpoint. Test
    with `nginx -t` before reloading. In the `http` block:
 
 ```nginx
@@ -31,14 +42,11 @@ location ~ ^/join/([A-Za-z0-9-]+)$ {
 }
 ```
 
-## Register a token (once per user per 30 days)
+## Connecting assistants
 
-1. The user has signed in to https://el-nino.site at least once.
-2. Their assistant (or the page's button) creates the token and they send you the **hash only**.
-3. On the production database run the ISSUE statement in `sql/gilad/agent-tokens.sql`, with the
-   hash and their account email. It must return exactly one row. No row means no account has that
-   email; two rows means two accounts share it, so revoke one.
-4. Tell them it is done. The assistant checks with `GET /me`.
+After the next release, users approve their own assistant at `/agent/authorize` and disconnect it
+there. `sql/gilad/agent-tokens.sql` remains for listing, revoking and emergencies. Until then,
+register a token with its ISSUE statement (the user sends the SHA-256 hash only).
 
 ## Revoke
 

@@ -3,7 +3,9 @@
 
     python create_ride.py route.gpx ride.json
 
-Token: ELNINO_AGENT_TOKEN, or a file named by ELNINO_AGENT_TOKEN_FILE.
+Token: ELNINO_AGENT_TOKEN, or a file named by ELNINO_AGENT_TOKEN_FILE (default ~/.elnino-token).
+With no token it shows a code to approve at el-nino.site/agent/authorize and saves the new token there.
+Optional in ride.json: "autoStart", "autoFinishAfterMin" or "autoFinishAt" (all off by default).
 Server: ELNINO_AGENT_API (default https://el-nino.site/api/v1/agent).
 ride.json: every field of POST /rides except routeId. "name" is the organizer's title, used as
 written. Leave "meetingPlace" out to be offered a suggestion from the GPX start to confirm.
@@ -15,6 +17,7 @@ files never create a second ride.
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,12 +26,46 @@ import uuid
 API = os.environ.get("ELNINO_AGENT_API", "https://el-nino.site/api/v1/agent").rstrip("/")
 
 
+TOKEN_FILE = os.environ.get("ELNINO_AGENT_TOKEN_FILE") or os.path.expanduser("~/.elnino-token")
+
+
 def token():
     value = os.environ.get("ELNINO_AGENT_TOKEN")
     if not value:
-        with open(os.environ["ELNINO_AGENT_TOKEN_FILE"], encoding="ascii") as handle:
+        with open(TOKEN_FILE, encoding="ascii") as handle:
             value = handle.read()
     return value.strip()
+
+
+def anonymous(path, body):
+    request = urllib.request.Request(API + path, data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.load(response)["data"], None
+    except urllib.error.HTTPError as error:
+        return None, json.load(error).get("code", str(error.code))
+
+
+def connect():
+    """Device authorization: the person approves the code in their own signed-in browser."""
+    start, problem = anonymous("/device", {"agentName": "create_ride.py"})
+    if problem:
+        sys.exit("Could not start the connection: " + problem)
+    print("Open %(verificationUrl)s and enter the code %(userCode)s" % start)
+    deadline = time.time() + start["expiresIn"]
+    while time.time() < deadline:
+        time.sleep(start["interval"])
+        issued, problem = anonymous("/device/token", {"deviceCode": start["deviceCode"]})
+        if issued:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+            with os.fdopen(os.open(TOKEN_FILE, flags, 0o600), "w", encoding="ascii") as handle:
+                handle.write(issued["token"])
+            print("Connected.")
+            return
+        if problem != "authorization_pending":
+            sys.exit("Not connected: " + problem)
+    sys.exit("The code expired; run again.")
 
 
 def call(method, path, body=None, content_type="application/json", key=None):
@@ -57,6 +94,8 @@ def main():
     with open(sys.argv[2], encoding="utf-8") as handle:
         ride = json.load(handle)
 
+    if not os.environ.get("ELNINO_AGENT_TOKEN") and not os.path.exists(TOKEN_FILE):
+        connect()
     me = call("GET", "/me")
     if not me["permissions"]["canCreateRides"]:
         sys.exit("This account is not allowed to create rides yet.")

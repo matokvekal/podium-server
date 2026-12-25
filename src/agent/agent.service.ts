@@ -307,6 +307,7 @@ export async function publishRide(
     preview.invitationText && `\n${preview.invitationText}`,
     preview.meetingPlace && `\n📍 ${preview.meetingPlace}`,
     `\n👉 ${inviteUrl}`,
+    `\nCreate your own ride with your AI assistant: ${new URL(env.AGENT_WEB_BASE_URL).host}/agent/connect`,
   ]
     .filter(Boolean)
     .join("\n");
