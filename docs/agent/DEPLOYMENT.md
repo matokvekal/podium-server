@@ -1,6 +1,35 @@
-# Agent API — production deployment
+# Agent API — deployment and operations
 
-Branch `feature/agent-api`, based on `origin/prod`. **Not pushed, not deployed.**
+**Deployed to production 2026-12-25** (server `5fe4602`, client `f0471d2`, `sql/063` applied).
+Public onboarding page: https://el-nino.site/agent/connect
+
+Not yet verified on production: an authenticated GPX upload and ride creation. The first private
+test ride with a registered token is that check.
+
+## Register a token (once per user per 30 days)
+
+1. The user has signed in to https://el-nino.site at least once.
+2. Their assistant (or the page's button) creates the token and they send you the **hash only**.
+3. On the production database run the ISSUE statement in `sql/gilad/agent-tokens.sql`, with the
+   hash and their account email. It must return exactly one row. No row means no account has that
+   email; two rows means two accounts share it, so revoke one.
+4. Tell them it is done. The assistant checks with `GET /me`.
+
+## Revoke
+
+The LIST, REVOKE ONE and REVOKE EVERYTHING statements in the same file. Effective on the next
+request. A token holder can also call `DELETE /api/v1/agent/token`.
+
+## Backup taken before the migration
+
+`E:\DEV2026\ElNino-backups\prod-2026-12-25-pre063.dump` (pg_dump 18 custom format; contains
+personal data). Restore-tested. `events.invitation_config` carries a column option `pg_attver` that
+a stock server rejects, so restore through a filter:
+
+```bash
+pg_restore --no-owner --no-acl -f - prod-2026-12-25-pre063.dump \
+  | sed '/invitation_config SET (pg_attver=/d' | psql -d TARGET_DB
+```
 
 ## What changes
 

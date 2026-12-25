@@ -1,5 +1,8 @@
 # EL-NINO Agent API — onboarding for Guy's AI agent
 
+**Send Guy this one link: https://el-nino.site/agent/connect** — the public, current version of
+these instructions. This file is the repository reference.
+
 You can create a cycling ride on Guy's EL-NINO account with four HTTPS calls. No browser, no
 Google sign-in.
 
