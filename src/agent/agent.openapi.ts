@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { ROUTE_TYPES } from "../db/types.js";
 import { AGENT_RATE_LIMITS, AGENT_SCOPES, GPX_MAX_BYTES, GPX_MAX_POINTS } from "./agent.config.js";
+import { deviceTokenSchema, startSchema } from "./device.routes.js";
 import { draftPatchSchema, draftRideSchema, publishSchema } from "./agent.schemas.js";
 
 const BASE = "/api/v1/agent";
@@ -17,6 +18,7 @@ const RULES = [
   "Use the organizer's title exactly as given. Never invent or rewrite it.",
   "The GPX start is not the meeting point until the organizer confirms it.",
   "Subtitle and invitation text may only state facts you were given or the API returned.",
+  "Offer auto start and auto finish; enable either only if the organizer explicitly says yes.",
 ];
 
 export function discoveryDocument() {
@@ -25,6 +27,11 @@ export function discoveryDocument() {
     version: "1.0.0",
     openapi: `${BASE}/openapi.json`,
     authentication: {
+      connect: {
+        start: `POST ${BASE}/device`,
+        collect: `POST ${BASE}/device/token`,
+        approvalPage: "/agent/authorize",
+      },
       type: "bearer",
       header: "Authorization: Bearer eln_agent_...",
       scopes: AGENT_SCOPES,
@@ -68,6 +75,9 @@ const preview = {
   meetingInstructions: { type: ["string", "null"] },
   meetingPoint: point,
   routeStart: point,
+  autoStart: { type: "boolean" },
+  autoFinishAt: { type: ["string", "null"], format: "date-time" },
+  autoFinishAfterMin: { type: ["integer", "null"] },
   meetingPointMapUrl: { type: ["string", "null"] },
   routeStartMapUrl: { type: ["string", "null"] },
   subtitle: { type: ["string", "null"] },
@@ -125,6 +135,48 @@ export function openApiDocument() {
           summary: "Discovery document",
           security: [],
           responses: { "200": { description: "Workflow, rules and limits" } },
+        },
+      },
+      "/device": {
+        post: {
+          operationId: "startConnection",
+          summary: "Ask to connect: returns a code for the person to approve",
+          security: [],
+          requestBody: body(startSchema),
+          responses: {
+            "201": {
+              description: "Codes",
+              ...json(
+                data({
+                  deviceCode: str,
+                  userCode: str,
+                  verificationUrl: str,
+                  expiresIn: int,
+                  interval: int,
+                }),
+              ),
+            },
+            "429": { $ref: "#/components/responses/Error" },
+          },
+        },
+      },
+      "/device/token": {
+        post: {
+          operationId: "collectToken",
+          summary: "Poll until approved; returns the token once",
+          security: [],
+          requestBody: body(deviceTokenSchema),
+          responses: {
+            "200": {
+              description: "Token",
+              ...json(data({ token: str, scopes: { type: "array", items: str }, expiresAt: str })),
+            },
+            "400": {
+              description: "authorization_pending (keep polling) or expired_token (start again)",
+            },
+            "403": { description: "access_denied" },
+            "429": { $ref: "#/components/responses/Error" },
+          },
         },
       },
       "/me": {

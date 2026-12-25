@@ -89,6 +89,11 @@ export function toEventSummary(event: Event | EventListItem) {
     // sheet on a card renders the same invitation the event page does.
     invitationConfig: event.invitationConfig,
     meetingInstructions: event.meetingInstructions ?? null,
+    autoStart: event.autoStart ?? false,
+    autoFinishAt: event.autoFinishAt ?? null,
+    autoFinishAfterMin: event.autoFinishAfterMin ?? null,
+    autoStartedAt: event.autoStartedAt ?? null,
+    autoFinishedAt: event.autoFinishedAt ?? null,
     // Free-text region/area (sql/009-events-area.sql). On the SUMMARY so the edit form
     // prefills it, the "Find Rides" list can sort by it, and a card can show it — the
     // client already sends it on create/PATCH and reads it back here.

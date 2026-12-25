@@ -5,6 +5,7 @@ import { logger } from "./lib/logger.js";
 import { ensureRouteVideosRoot } from "./lib/route-video-storage.js";
 import { ensureUploadRoot } from "./lib/user-image-storage.js";
 import { startAutoFinishSweeper } from "./services/autoFinish.service.js";
+import { startRideAutomation } from "./services/rideAutomation.service.js";
 
 const app = createApp();
 
@@ -31,6 +32,8 @@ const server = app.listen(env.PORT, () => {
 // Close rides nobody finished, one day after they ended (services/autoFinish.service.ts). Started
 // here, not in createApp(), so tests that build the app never get a background timer.
 const stopAutoFinishSweeper = startAutoFinishSweeper();
+// The organizer's optional AUTO START / AUTO FINISH (services/rideAutomation.service.ts).
+const stopRideAutomation = startRideAutomation();
 
 server.on("error", (err: NodeJS.ErrnoException) => {
   // console, not logger: this is a startup fatal, and pino's file stream is async — a
@@ -51,6 +54,7 @@ server.on("error", (err: NodeJS.ErrnoException) => {
 async function shutdown(signal: string) {
   logger.info(`Received ${signal}, shutting down`);
   stopAutoFinishSweeper();
+  stopRideAutomation();
   server.close(async (err) => {
     if (err) {
       logger.error({ err }, "Error while closing HTTP server");

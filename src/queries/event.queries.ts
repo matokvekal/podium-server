@@ -64,6 +64,11 @@ interface EventRow {
   elevation_gain_m: number | null;
   /** sql/050 — absent (undefined) on a database without it. */
   meeting_instructions?: string | null;
+  auto_start?: boolean | null;
+  auto_finish_at?: Date | null;
+  auto_finish_after_min?: number | null;
+  auto_started_at?: Date | null;
+  auto_finished_at?: Date | null;
   meeting_lat?: number | null;
   meeting_lon?: number | null;
   /** sql/062 — absent (undefined) on a database without it. */
@@ -191,6 +196,11 @@ function mapEvent(row: EventRow): Event {
     // undefined on a database without sql/050 — reads as null, i.e. "no meeting-point override,
     // use the route's start point", which is exactly today's behaviour on such a database.
     meetingInstructions: row.meeting_instructions ?? null,
+    autoStart: row.auto_start ?? false,
+    autoFinishAt: row.auto_finish_at ?? null,
+    autoFinishAfterMin: row.auto_finish_after_min ?? null,
+    autoStartedAt: row.auto_started_at ?? null,
+    autoFinishedAt: row.auto_finished_at ?? null,
     meetingLat: row.meeting_lat ?? null,
     meetingLon: row.meeting_lon ?? null,
     invitationConfig: row.invitation_config ?? null,
@@ -1328,6 +1338,10 @@ export interface UpdateEventInput {
   meetingPoint?: { lat: number; lon: number } | null;
   /** Handled by updateEventMeetingInstructions. undefined = leave alone, null or "" = clear. */
   meetingInstructions?: string | null;
+  /** Handled by updateEventAutomation (queries/automation.queries.ts). */
+  autoStart?: boolean;
+  autoFinishAt?: Date | null;
+  autoFinishAfterMin?: number | null;
   /** Handled by updateEventInvitationConfig (sql/062). undefined = leave alone; null = reset to automatic. */
   invitationConfig?: Record<string, unknown> | null;
   /** PROMOTE (sql/053) — written by the service via updateEventPromoteOnly, not by updateEvent. */

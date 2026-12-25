@@ -25,6 +25,10 @@ export const draftRideSchema = z.strictObject({
     .strictObject({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
     .optional(),
   activityType: z.enum(ACTIVITY_TYPES).optional(),
+  /** Optional automation; off unless the organizer asked for it. */
+  autoStart: z.boolean().optional(),
+  autoFinishAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  autoFinishAfterMin: z.number().int().min(1).max(10080).nullable().optional(),
   /** How to find the group at the meeting point. */
   meetingInstructions: z.string().trim().max(500).optional(),
   /** Invitation text, proposed by the agent and approved by the organizer. The title is `name`. */

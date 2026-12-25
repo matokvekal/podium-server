@@ -237,6 +237,12 @@ export interface Event {
   promoteRegistrationMessage: string | null;
   /** sql/064: how to find the group at the meeting point. */
   meetingInstructions: string | null;
+  /** sql/065: the organizer's optional schedule, and when the server acted on it. */
+  autoStart: boolean;
+  autoFinishAt: Date | null;
+  autoFinishAfterMin: number | null;
+  autoStartedAt: Date | null;
+  autoFinishedAt: Date | null;
   /**
    * Whether this ride has a chat (sql/056). true on every existing event, on a new event that
    * says nothing, and on a database without the column. false closes the chat for everyone:

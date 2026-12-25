@@ -82,6 +82,11 @@ const medalStyleId = z.enum(MEDAL_STYLE_IDS).nullable().optional();
 
 const meetingInstructions = z.string().trim().max(500).nullable().optional();
 
+// Optional AUTO START / AUTO FINISH (sql/065). Finish is a fixed time OR a length, never both.
+const autoStart = z.boolean().optional();
+const autoFinishAt = z.coerce.date().nullable().optional();
+const autoFinishAfterMin = z.number().int().min(1).max(10080).nullable().optional();
+
 const meetingPoint = z
   .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
   .nullable()
@@ -260,6 +265,9 @@ export const createEventSchema = z.object({
 
   meetingPoint,
   meetingInstructions,
+  autoStart,
+  autoFinishAt,
+  autoFinishAfterMin,
 
   // PROMOTE (sql/053). System Admin only — the service rejects anyone else, even for `false`.
   promoteOnly: z.boolean().optional(),
@@ -349,6 +357,9 @@ export const updateEventSchema = z.object({
 
   meetingPoint,
   meetingInstructions,
+  autoStart,
+  autoFinishAt,
+  autoFinishAfterMin,
   // Invitation-image customization (sql/062). Update only: it is set after a ride exists.
   invitationConfig,
 

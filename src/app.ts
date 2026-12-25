@@ -6,6 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { agentRouter } from "./agent/agent.routes.js";
+import { eventHistoryRouter } from "./routes/eventHistory.routes.js";
 import { linkPreviewRouter } from "./routes/linkPreview.routes.js";
 import { env } from "./config/env.js";
 import { PROFILE_IMAGES_URL_PREFIX } from "./config/profile-images.js";
@@ -209,6 +210,7 @@ export function createApp(): Express {
   app.use("/api/v1/users", userRouter);
   app.use("/api/v1/profile-images", profileImagesRouter);
   app.use("/api/v1/ride-images", rideImagesRouter);
+  app.use("/api/v1/events/:eventId/history", eventHistoryRouter);
   app.use("/api/v1/events", eventRouter);
   app.use("/api/v1/routes", routeLibraryRouter);
   app.use("/api/v1/route-builder", routeBuilderRouter);

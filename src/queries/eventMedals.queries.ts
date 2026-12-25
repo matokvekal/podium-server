@@ -3,7 +3,7 @@
 // here is the AWARD history in event_medal_awards.
 
 import { execute, query, queryOne } from "../db/pool.js";
-import { checkinRuleSql } from "../statistics/statistics.queries.js";
+import { AUTO_FINISH_EVIDENCE_SQL, checkinRuleSql } from "../statistics/statistics.queries.js";
 
 export interface MedalAward {
   id: number;
@@ -85,6 +85,7 @@ export async function insertMedalAwardsForEvent(
         AND ep.user_id IS NOT NULL
         AND ep.registration_status IN ('registered', 'approved')
         AND ep.left_at IS NULL
+        AND ${AUTO_FINISH_EVIDENCE_SQL}
         AND (e.started_at IS NOT NULL
              OR ep.attendance_status IN ('present', 'started')
              OR EXISTS (SELECT 1 FROM participant_tracks pt WHERE pt.event_id = e.id)

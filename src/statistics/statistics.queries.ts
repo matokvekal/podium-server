@@ -78,14 +78,27 @@ export interface FactsOptions {
   requireCheckinFrom?: Date | null;
 }
 
+/**
+ * A ride the server finished on schedule (sql/065) says nothing about who turned up, so it counts
+ * only for a rider with a check-in or their own recorded track. Reads the column through jsonb so
+ * it is a no-op on a database without the migration.
+ */
+export const AUTO_FINISH_EVIDENCE_SQL = `(to_jsonb(e)->>'auto_finished_at' IS NULL
+            OR ep.attendance_status IN ('present', 'started')
+            OR EXISTS (SELECT 1 FROM participant_tracks own WHERE own.participant_id = ep.id))`;
+
 /** The extra WHERE clause (and its bind values) for the check-in rule — empty when it is off. */
 function checkinClause(
   options: FactsOptions,
   paramIndex: number,
 ): { sql: string; params: unknown[] } {
+  const evidence = `\n       AND ${AUTO_FINISH_EVIDENCE_SQL}`;
   return options.requireCheckinFrom
-    ? { sql: `\n       AND ${checkinRuleSql(paramIndex)}`, params: [options.requireCheckinFrom] }
-    : { sql: "", params: [] };
+    ? {
+        sql: `${evidence}\n       AND ${checkinRuleSql(paramIndex)}`,
+        params: [options.requireCheckinFrom],
+      }
+    : { sql: evidence, params: [] };
 }
 
 /** One row per ride this user has "completed" per the rule above. */

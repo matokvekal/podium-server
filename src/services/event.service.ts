@@ -1,3 +1,8 @@
+import {
+  type AutomationSettings,
+  resetAutoStartClaim,
+  updateEventAutomation,
+} from "../queries/automation.queries.js";
 import { randomUUID } from "node:crypto";
 import { buildActor, buildEventContext, denyFeature, denyForbidden } from "../authz/actor.js";
 import { consumeFeatureCredit } from "../authz/entitlements.js";
@@ -351,6 +356,9 @@ export async function createEvent(
      *  route/GPX. */
     meetingPoint?: { lat: number; lon: number } | null;
     meetingInstructions?: string | null;
+    autoStart?: boolean;
+    autoFinishAt?: Date | null;
+    autoFinishAfterMin?: number | null;
     /** Organizer-set ride plan — stored in events.duration_min / rest_stops / is_accessible /
      *  has_support_vehicle / expected_participants / terrain_grade via updateEventRidePlan.
      *  undefined = not set. */
@@ -385,6 +393,7 @@ export async function createEvent(
   },
 ): Promise<Event> {
   await assertMayChangePromote(ownerId, input.promoteOnly, input.promoteRegistrationMessage);
+  assertAutomation(input, input.startsAt ?? null);
   assertMedalHasText(input.medalEnabled, input.medalText);
   // The sweeper closes a ride a day after its start, so a past date would make the ride vanish
   // into Past within minutes of being created.
@@ -465,6 +474,9 @@ export async function createEvent(
     // Same story for the meeting-point override — own guarded pair of columns, own statement.
     if (input.meetingPoint !== undefined && input.meetingPoint !== null) {
       await updateEventMeetingPoint(event.id, input.meetingPoint);
+    }
+    if (input.autoStart || input.autoFinishAt || input.autoFinishAfterMin) {
+      await updateEventAutomation(event.id, input);
     }
     if (input.meetingInstructions) {
       await updateEventMeetingInstructions(event.id, input.meetingInstructions);
@@ -726,6 +738,46 @@ const VISIBILITY_FIELDS = new Set<keyof UpdateEventInput>([
   "invitationConfig",
 ]);
 
+function assertAutomation(settings: AutomationSettings, startsAt: Date | null): void {
+  if (settings.autoFinishAt && settings.autoFinishAfterMin) {
+    throw new ApiError(400, "Choose an auto finish time or a duration, not both");
+  }
+  if (settings.autoStart && !startsAt) throw new ApiError(400, "Auto start needs a start time");
+  if (settings.autoFinishAt && startsAt && settings.autoFinishAt <= startsAt) {
+    throw new ApiError(400, "Auto finish must be after the start time");
+  }
+}
+
+/** The settings to write on an edit: choosing one kind of finish clears the other, and a fixed
+ *  finish time moves with a moved start unless the edit sets it. */
+function rescheduledAutomation(
+  event: Event,
+  input: AutomationSettings,
+  startMoved: boolean,
+): AutomationSettings {
+  const out: AutomationSettings = {
+    autoStart: input.autoStart,
+    autoFinishAt: input.autoFinishAt,
+    autoFinishAfterMin: input.autoFinishAfterMin,
+  };
+  if (out.autoFinishAt) out.autoFinishAfterMin = null;
+  else if (out.autoFinishAfterMin) out.autoFinishAt = null;
+  else if (startMoved && out.autoFinishAt === undefined && event.autoFinishAt && event.startsAt) {
+    const next = (input as { startsAt?: Date | null }).startsAt;
+    if (next) {
+      const moved = next.getTime() - event.startsAt.getTime();
+      out.autoFinishAt = new Date(event.autoFinishAt.getTime() + moved);
+    }
+  }
+  return out;
+}
+
+export async function assertEventOrganizer(eventId: string, userId: number): Promise<void> {
+  const event = await selectEventById(eventId);
+  if (!event) throw new ApiError(404, "Event not found");
+  await assertOrganizer(event, userId);
+}
+
 export async function updateEventDetails(
   eventId: string,
   userId: number,
@@ -784,6 +836,11 @@ export async function updateEventDetails(
     throw new ApiError(400, "The start date has already passed - check the day and month");
   }
 
+  const startMoved =
+    input.startsAt !== undefined && input.startsAt?.getTime() !== event.startsAt?.getTime();
+  const automation = rescheduledAutomation(event, input, startMoved);
+  assertAutomation(automation, input.startsAt ?? event.startsAt);
+
   // Invitation design first: when its column is missing this throws 503 BEFORE anything else is
   // written, so a refused save never leaves a half-applied edit behind.
   if (input.invitationConfig !== undefined) {
@@ -808,6 +865,10 @@ export async function updateEventDetails(
   // Meeting-point override — same pattern. `null` clears it back to the route's start point;
   // never touches the route/GPX itself.
   const wroteInvitation = input.invitationConfig !== undefined;
+  await updateEventAutomation(eventId, automation);
+  if (startMoved) await resetAutoStartClaim(eventId);
+
+  const wroteAutomation = startMoved || Object.values(automation).some((v) => v !== undefined);
   const wroteMeetingPoint =
     input.meetingPoint !== undefined || input.meetingInstructions !== undefined;
   if (input.meetingInstructions !== undefined) {
@@ -957,6 +1018,7 @@ export async function updateEventDetails(
   if (
     reopening ||
     wroteElevation ||
+    wroteAutomation ||
     wroteMeetingPoint ||
     wroteInvitation ||
     wrotePromote ||

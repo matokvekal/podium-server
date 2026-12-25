@@ -135,6 +135,13 @@ export async function updateDraftRide(userId: number, rideId: string, input: Dra
     ...(input.startsAt !== undefined ? { startsAt: new Date(input.startsAt) } : {}),
     ...(input.meetingPlace !== undefined ? { location: input.meetingPlace } : {}),
     ...(input.meetingPoint !== undefined ? { meetingPoint: input.meetingPoint } : {}),
+    ...(input.autoStart !== undefined ? { autoStart: input.autoStart } : {}),
+    ...(input.autoFinishAt !== undefined
+      ? { autoFinishAt: input.autoFinishAt ? new Date(input.autoFinishAt) : null }
+      : {}),
+    ...(input.autoFinishAfterMin !== undefined
+      ? { autoFinishAfterMin: input.autoFinishAfterMin }
+      : {}),
     ...(input.meetingInstructions !== undefined
       ? { meetingInstructions: input.meetingInstructions }
       : {}),
@@ -167,6 +174,9 @@ export async function createDraftRide(userId: number, input: DraftRideInput, att
       location: input.meetingPlace,
       meetingPoint: input.meetingPoint ?? null,
       meetingInstructions: input.meetingInstructions || null,
+      autoStart: input.autoStart,
+      autoFinishAt: input.autoFinishAt ? new Date(input.autoFinishAt) : null,
+      autoFinishAfterMin: input.autoFinishAfterMin ?? null,
       activityType: input.activityType,
       country: input.country,
       durationMin: input.durationMin,
@@ -218,6 +228,9 @@ export async function previewRide(userId: number, rideId: string) {
     meetingInstructions: event.meetingInstructions ?? null,
     meetingPoint,
     routeStart,
+    autoStart: event.autoStart ?? false,
+    autoFinishAt: event.autoFinishAt?.toISOString() ?? null,
+    autoFinishAfterMin: event.autoFinishAfterMin ?? null,
     visibility: event.visibility,
     activityType: event.activityType,
     durationMin: event.durationMin,

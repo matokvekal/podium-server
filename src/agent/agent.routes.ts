@@ -31,6 +31,7 @@ import {
   updateDraftRide,
   uploadRoute,
 } from "./agent.service.js";
+import { deviceRouter } from "./device.routes.js";
 import { parseUploadedGpx } from "./gpx.js";
 
 export const agentRouter = Router();
@@ -183,6 +184,9 @@ agentRouter.post(
     );
   }),
 );
+
+// Self-service authorization; before the error handler so its errors have the same shape.
+agentRouter.use(deviceRouter);
 
 const STATUS_CODES: Record<number, string> = {
   400: "invalid_request",
