@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ROUTE_TYPES } from "../db/types.js";
 import { AGENT_RATE_LIMITS, AGENT_SCOPES, GPX_MAX_BYTES, GPX_MAX_POINTS } from "./agent.config.js";
-import { draftRideSchema, publishSchema } from "./agent.schemas.js";
+import { draftPatchSchema, draftRideSchema, publishSchema } from "./agent.schemas.js";
 
 const BASE = "/api/v1/agent";
 
@@ -14,6 +14,9 @@ const RULES = [
   "Every POST needs an Idempotency-Key. Reuse the same key when retrying the same request.",
   "A new ride is a draft. Show its preview to the user and publish only after they say yes.",
   "The server cannot verify that the user agreed; obtaining that consent is the agent's duty.",
+  "Use the organizer's title exactly as given. Never invent or rewrite it.",
+  "The GPX start is not the meeting point until the organizer confirms it.",
+  "Subtitle and invitation text may only state facts you were given or the API returned.",
 ];
 
 export function discoveryDocument() {
@@ -29,11 +32,14 @@ export function discoveryDocument() {
     },
     workflow: [
       { step: 1, call: `GET ${BASE}/me`, purpose: "check the token and what the user may do" },
-      { step: 2, call: `POST ${BASE}/routes`, purpose: "upload a GPX file" },
-      { step: 3, call: `POST ${BASE}/rides`, purpose: "create a draft ride" },
-      { step: 4, call: `GET ${BASE}/rides/{rideId}`, purpose: "preview it" },
-      { step: 5, call: "ask the user", purpose: "explicit approval to publish" },
-      { step: 6, call: `POST ${BASE}/rides/{rideId}/publish`, purpose: "publish, get the links" },
+      { step: 2, call: `POST ${BASE}/routes`, purpose: "upload a GPX: distance, climb, start" },
+      { step: 3, call: "ask the user", purpose: "confirm or change the suggested meeting point" },
+      { step: 4, call: "ask the user", purpose: "the ride title; propose a subtitle and text" },
+      { step: 5, call: `POST ${BASE}/rides`, purpose: "create a draft ride" },
+      { step: 6, call: `GET ${BASE}/rides/{rideId}`, purpose: "show the complete preview" },
+      { step: 7, call: `PATCH ${BASE}/rides/{rideId}`, purpose: "apply the user's corrections" },
+      { step: 8, call: "ask the user", purpose: "explicit approval to publish" },
+      { step: 9, call: `POST ${BASE}/rides/{rideId}/publish`, purpose: "publish, get the links" },
     ],
     rules: RULES,
     limits: { gpxMaxBytes: GPX_MAX_BYTES, gpxMaxPoints: GPX_MAX_POINTS, rate: AGENT_RATE_LIMITS },
@@ -59,7 +65,13 @@ const preview = {
   description: { type: ["string", "null"] },
   startsAt: { type: ["string", "null"], format: "date-time" },
   meetingPlace: { type: ["string", "null"] },
+  meetingInstructions: { type: ["string", "null"] },
   meetingPoint: point,
+  routeStart: point,
+  meetingPointMapUrl: { type: ["string", "null"] },
+  routeStartMapUrl: { type: ["string", "null"] },
+  subtitle: { type: ["string", "null"] },
+  invitationText: { type: ["string", "null"] },
   visibility: str,
   activityType: { type: ["string", "null"] },
   durationMin: nullableNum,
@@ -137,6 +149,7 @@ export function openApiDocument() {
             idempotencyKey,
             { name: "name", in: "query", schema: { type: "string", maxLength: 255 } },
             { name: "routeType", in: "query", schema: { type: "string", enum: ROUTE_TYPES } },
+            { name: "lang", in: "query", schema: { type: "string", enum: ["en", "he"] } },
           ],
           requestBody: {
             required: true,
@@ -154,6 +167,8 @@ export function openApiDocument() {
                   hasElevation: { type: "boolean" },
                   pointCount: int,
                   start: point,
+                  startMapUrl: str,
+                  suggestedMeetingPlace: { type: ["string", "null"] },
                   warnings: { type: "array", items: str },
                 }),
               ),
@@ -184,6 +199,13 @@ export function openApiDocument() {
           parameters: [rideId],
           responses: { "200": { description: "Preview", ...json(data(preview)) }, ...errors },
         },
+        patch: {
+          operationId: "updateDraftRide",
+          summary: "Correct a draft before publishing (scope rides:draft)",
+          parameters: [rideId],
+          requestBody: body(draftPatchSchema),
+          responses: { "200": { description: "New preview", ...json(data(preview)) }, ...errors },
+        },
       },
       "/rides/{rideId}/publish": {
         post: {
@@ -194,7 +216,17 @@ export function openApiDocument() {
           responses: {
             "200": {
               description: "Published",
-              ...json(data({ rideId: str, status: str, code: str, eventUrl: str, inviteUrl: str })),
+              ...json(
+                data({
+                  rideId: str,
+                  status: str,
+                  code: str,
+                  eventUrl: str,
+                  inviteUrl: str,
+                  shareMessage: str,
+                  whatsappUrl: str,
+                }),
+              ),
             },
             ...errors,
           },

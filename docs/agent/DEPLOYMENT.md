@@ -6,6 +6,31 @@ Public onboarding page: https://el-nino.site/agent/connect
 Not yet verified on production: an authenticated GPX upload and ride creation. The first private
 test ride with a registered token is that check.
 
+## Next release (not deployed): meeting points and invitation text
+
+1. Back up, then apply `sql/064-event-meeting-instructions.sql` (additive, safe to rerun).
+2. Deploy the server, then the client.
+3. Reverse geocoding uses OpenStreetMap Nominatim by default; it receives a route's start
+   coordinates. Set `GEOCODER_REVERSE_URL=off` in the server `.env` to disable it.
+4. Optional, for per-ride WhatsApp cards: send chat-app crawlers to the preview endpoint. Test
+   with `nginx -t` before reloading. In the `http` block:
+
+```nginx
+map $http_user_agent $link_preview_bot {
+    default 0;
+    ~*(WhatsApp|facebookexternalhit|Twitterbot|TelegramBot|Slackbot) 1;
+}
+```
+
+and in the `server` block, using the same `proxy_pass` upstream as `location /api/`:
+
+```nginx
+location ~ ^/join/([A-Za-z0-9-]+)$ {
+    if ($link_preview_bot) { rewrite ^/join/(.*)$ /api/v1/link-preview/$1 last; }
+    try_files $uri /index.html;
+}
+```
+
 ## Register a token (once per user per 30 days)
 
 1. The user has signed in to https://el-nino.site at least once.

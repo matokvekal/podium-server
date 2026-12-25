@@ -128,6 +128,10 @@ const envSchema = z.object({
   // Origin of the WEB app, for the ride and invitation links the agent API returns.
   AGENT_WEB_BASE_URL: z.url().default("https://el-nino.site"),
 
+  // Reverse geocoder for meeting-point suggestions (lib/reverseGeocode.ts). Unset = OpenStreetMap
+  // Nominatim; "off" disables it.
+  GEOCODER_REVERSE_URL: z.string().optional(),
+
   // Preset art (assets/presets/), which ships WITH the code and is read-only at runtime.
   // Unlike UPLOADS_DIR this is meant to be replaced by every deploy.
   ASSETS_DIR: z.string().optional(),

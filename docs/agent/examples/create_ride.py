@@ -5,7 +5,8 @@
 
 Token: ELNINO_AGENT_TOKEN, or a file named by ELNINO_AGENT_TOKEN_FILE.
 Server: ELNINO_AGENT_API (default https://el-nino.site/api/v1/agent).
-ride.json: every field of POST /rides except routeId.
+ride.json: every field of POST /rides except routeId. "name" is the organizer's title, used as
+written. Leave "meetingPlace" out to be offered a suggestion from the GPX start to confirm.
 
 Safe to run again after a failure: the Idempotency-Keys are derived from the inputs, so the same
 files never create a second ride.
@@ -66,6 +67,13 @@ def main():
                  stable_key("route", digest, ride["name"]))
     print("Route %(routeId)s: %(distanceKm)s km, %(elevationGainM)s m climb" % route)
 
+    if not ride.get("meetingPlace"):
+        suggestion = route.get("suggestedMeetingPlace")
+        print("The track starts here: " + route["startMapUrl"])
+        hint = " [Enter = %s]" % suggestion if suggestion else ""
+        answer = input("Where does the group meet?%s " % hint).strip()
+        ride["meetingPlace"] = answer or suggestion or sys.exit("A meeting place is required.")
+
     ride["routeId"] = route["routeId"]
     body = json.dumps(ride, sort_keys=True).encode("utf-8")
     preview = call("POST", "/rides", body, key=stable_key("ride", body.decode("utf-8")))
@@ -79,7 +87,7 @@ def main():
     result = call("POST", "/rides/%s/publish" % preview["rideId"],
                   json.dumps({"previewHash": preview["previewHash"]}).encode("utf-8"),
                   key=stable_key("publish", preview["rideId"], preview["previewHash"]))
-    print("Published.\nRide:   %(eventUrl)s\nInvite: %(inviteUrl)s" % result)
+    print("Published.\nRide:     %(eventUrl)s\nInvite:   %(inviteUrl)s\nWhatsApp: %(whatsappUrl)s" % result)
 
 
 if __name__ == "__main__":

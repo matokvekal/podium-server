@@ -235,6 +235,8 @@ export interface Event {
    * Kept while PROMOTE is off. null on every existing event and on a database without the column.
    */
   promoteRegistrationMessage: string | null;
+  /** sql/064: how to find the group at the meeting point. */
+  meetingInstructions: string | null;
   /**
    * Whether this ride has a chat (sql/056). true on every existing event, on a new event that
    * says nothing, and on a database without the column. false closes the chat for everyone:

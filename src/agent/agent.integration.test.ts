@@ -228,6 +228,74 @@ describe.skipIf(!local)("agent API (real database)", () => {
     await request(app).get(`/api/v1/routes/${routeId}`).expect(404);
   });
 
+  it("keeps the title exact, stores invitation text apart, and lets a draft be corrected", async () => {
+    const token = await makeToken(userA);
+    const up = (await upload(token, randomUUID(), gpxFile(0.7), "?lang=he").expect(201)).body.data;
+    expect(up.startMapUrl).toContain("openstreetmap.org");
+    expect(up.suggestedMeetingPlace).toBeNull(); // the geocoder is off under test
+    const name = "  רכיבת שבת <Ben Shemen> & friends";
+    const created = (
+      await draft(
+        token,
+        ride(up.routeId, {
+          name,
+          subtitle: "Saturday road ride",
+          invitationText: "22 km from the car park.",
+          meetingInstructions: "Behind the petrol station",
+          meetingPoint: { lat: 31.9, lon: 35.01 },
+        }),
+      ).expect(201)
+    ).body.data;
+    expect(created).toMatchObject({
+      name: name.trim(),
+      subtitle: "Saturday road ride",
+      invitationText: "22 km from the car park.",
+      meetingInstructions: "Behind the petrol station",
+      meetingPoint: { lat: 31.9, lon: 35.01 },
+      routeStart: up.start,
+      warnings: [],
+    });
+
+    const patch = (body: object, as = token) =>
+      request(app).patch(`/api/v1/agent/rides/${created.rideId}`).set(bearer(as)).send(body);
+    const fixed = (await patch({ subtitle: "Changed", meetingPlace: "Gate 2" }).expect(200)).body
+      .data;
+    expect(fixed).toMatchObject({
+      name: name.trim(),
+      subtitle: "Changed",
+      invitationText: "22 km from the car park.",
+      meetingPlace: "Gate 2",
+    });
+    expect(fixed.previewHash).not.toBe(created.previewHash);
+    expect((await patch({ name: "x" }, await makeToken(userB))).status).toBe(404);
+    expect((await patch({})).status).toBe(400);
+
+    // An approval of the earlier preview does not cover the corrected ride.
+    const stale = await publish(token, created.rideId, created.previewHash);
+    expect(stale.body.code).toBe("preview_changed");
+    const code = (await publish(token, created.rideId, fixed.previewHash).expect(200)).body.data;
+    expect(code.shareMessage.startsWith(`${name.trim()}\nChanged`)).toBe(true);
+    expect(code.whatsappUrl).toContain("https://wa.me/?text=");
+    expect((await patch({ name: "Too late" })).body.code).toBe("not_editable");
+
+    const card = await request(app).get(`/api/v1/link-preview/${code.code}`).expect(200);
+    expect(card.text).toContain("רכיבת שבת &lt;Ben Shemen&gt; &amp; friends");
+    expect(card.text).toContain("Changed — 22 km from the car park.");
+    const seen = await request(app).get(`/api/v1/events/${created.rideId}`).expect(200);
+    expect(seen.body.data.meetingInstructions).toBe("Behind the petrol station");
+  });
+
+  it("gives a private ride only the generic link card", async () => {
+    const token = await makeToken(userA);
+    const { routeId } = (await upload(token, randomUUID(), gpxFile(0.9)).expect(201)).body.data;
+    const preview = (
+      await draft(token, ride(routeId, { visibility: "private", name: "Secret loop" })).expect(201)
+    ).body.data;
+    const done = (await publish(token, preview.rideId, preview.previewHash).expect(200)).body.data;
+    const card = await request(app).get(`/api/v1/link-preview/${done.code}`).expect(200);
+    expect(card.text).not.toContain("Secret loop");
+  });
+
   it("does not let one user touch another's route or ride", async () => {
     const a = await makeToken(userA);
     const b = await makeToken(userB);

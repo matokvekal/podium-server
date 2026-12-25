@@ -4,6 +4,8 @@ import { DESCRIPTION_MAX_CHARS } from "../schemas/event.schemas.js";
 
 export const uploadQuerySchema = z.strictObject({
   name: z.string().trim().min(1).max(255).optional(),
+  /** Language of the suggested meeting place. */
+  lang: z.enum(["en", "he"]).optional(),
   routeType: z.enum(ROUTE_TYPES).optional(),
 });
 
@@ -23,6 +25,12 @@ export const draftRideSchema = z.strictObject({
     .strictObject({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
     .optional(),
   activityType: z.enum(ACTIVITY_TYPES).optional(),
+  /** How to find the group at the meeting point. */
+  meetingInstructions: z.string().trim().max(500).optional(),
+  /** Invitation text, proposed by the agent and approved by the organizer. The title is `name`. */
+  subtitle: z.string().trim().min(1).max(120).optional(),
+  invitationText: z.string().trim().min(1).max(280).optional(),
+  language: z.enum(["en", "he"]).optional(),
   country: z
     .string()
     .regex(/^[A-Z]{2}$/, "country must be two capital letters")
@@ -33,6 +41,14 @@ export const draftRideSchema = z.strictObject({
 });
 
 export type DraftRideInput = z.infer<typeof draftRideSchema>;
+
+/** Corrections to a draft: any of the same fields, except which route it rides. */
+export const draftPatchSchema = draftRideSchema
+  .omit({ routeId: true, joinAsRider: true })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, "Send at least one field to change");
+
+export type DraftPatchInput = z.infer<typeof draftPatchSchema>;
 
 export const rideParamsSchema = z.object({ rideId: z.uuid() });
 

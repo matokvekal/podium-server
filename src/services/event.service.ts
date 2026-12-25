@@ -57,6 +57,7 @@ import {
   updateEventCountryRegion,
   updateEventElevationGain,
   updateEventInvitationConfig,
+  updateEventMeetingInstructions,
   updateEventMeetingPoint,
   updateEventChatEnabled,
   updateEventMedalConfig,
@@ -349,6 +350,7 @@ export async function createEvent(
      *  (sql/050). undefined = none set; null is treated the same on create. Never touches the
      *  route/GPX. */
     meetingPoint?: { lat: number; lon: number } | null;
+    meetingInstructions?: string | null;
     /** Organizer-set ride plan — stored in events.duration_min / rest_stops / is_accessible /
      *  has_support_vehicle / expected_participants / terrain_grade via updateEventRidePlan.
      *  undefined = not set. */
@@ -463,6 +465,9 @@ export async function createEvent(
     // Same story for the meeting-point override — own guarded pair of columns, own statement.
     if (input.meetingPoint !== undefined && input.meetingPoint !== null) {
       await updateEventMeetingPoint(event.id, input.meetingPoint);
+    }
+    if (input.meetingInstructions) {
+      await updateEventMeetingInstructions(event.id, input.meetingInstructions);
     }
 
     // PROMOTE (sql/053) — own guarded statement. Only ever written when switched ON: the column
@@ -803,7 +808,11 @@ export async function updateEventDetails(
   // Meeting-point override — same pattern. `null` clears it back to the route's start point;
   // never touches the route/GPX itself.
   const wroteInvitation = input.invitationConfig !== undefined;
-  const wroteMeetingPoint = input.meetingPoint !== undefined;
+  const wroteMeetingPoint =
+    input.meetingPoint !== undefined || input.meetingInstructions !== undefined;
+  if (input.meetingInstructions !== undefined) {
+    await updateEventMeetingInstructions(eventId, input.meetingInstructions);
+  }
   if (input.meetingPoint !== undefined) {
     await updateEventMeetingPoint(eventId, input.meetingPoint);
   }

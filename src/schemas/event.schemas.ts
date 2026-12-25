@@ -80,6 +80,8 @@ const medalText = blankToNull(MEDAL_TEXT_MAX_CHARS).refine(
 const medalColorId = z.enum(MEDAL_COLOR_IDS).nullable().optional();
 const medalStyleId = z.enum(MEDAL_STYLE_IDS).nullable().optional();
 
+const meetingInstructions = z.string().trim().max(500).nullable().optional();
+
 const meetingPoint = z
   .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
   .nullable()
@@ -104,7 +106,9 @@ export const invitationConfigSchema = z
       .string()
       .regex(/^[a-z0-9_]{2,48}$/, "imageId must be lowercase letters, digits and underscores")
       .optional(),
+    // Legacy: the title is always the ride's own name; an old value is shown as the subtitle.
     headline: z.string().trim().min(1).max(80).optional(),
+    subtitle: z.string().trim().min(1).max(120).optional(),
     description: z.string().trim().min(1).max(280).optional(),
     textSeed: z.number().int().min(0).max(9999).optional(),
     locale: z.enum(["he", "en"]).optional(),
@@ -255,6 +259,7 @@ export const createEventSchema = z.object({
   elevationGainM: z.number().nonnegative().max(100000).nullable().optional(),
 
   meetingPoint,
+  meetingInstructions,
 
   // PROMOTE (sql/053). System Admin only — the service rejects anyone else, even for `false`.
   promoteOnly: z.boolean().optional(),
@@ -343,6 +348,7 @@ export const updateEventSchema = z.object({
   elevationGainM: z.number().nonnegative().max(100000).nullable().optional(),
 
   meetingPoint,
+  meetingInstructions,
   // Invitation-image customization (sql/062). Update only: it is set after a ride exists.
   invitationConfig,
 

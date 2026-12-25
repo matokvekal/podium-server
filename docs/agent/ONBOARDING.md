@@ -10,6 +10,10 @@ Google sign-in.
 - Discovery: `GET https://el-nino.site/api/v1/agent`
 - OpenAPI 3.1: `GET https://el-nino.site/api/v1/agent/openapi.json`
 
+> **The next release changes this workflow** (meeting-point suggestion, subtitle and
+> invitation text, draft corrections with `PATCH /rides/{rideId}`, share links). The current
+> text for assistants is the client's `public/agent/connect/instructions.txt`.
+
 ## Rules
 
 1. **Never publish without Guy's explicit yes.** Show Guy the preview, wait for a clear approval

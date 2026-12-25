@@ -63,6 +63,7 @@ interface EventRow {
   is_paused: boolean;
   elevation_gain_m: number | null;
   /** sql/050 — absent (undefined) on a database without it. */
+  meeting_instructions?: string | null;
   meeting_lat?: number | null;
   meeting_lon?: number | null;
   /** sql/062 — absent (undefined) on a database without it. */
@@ -189,6 +190,7 @@ function mapEvent(row: EventRow): Event {
     elevationGainM: row.elevation_gain_m ?? null,
     // undefined on a database without sql/050 — reads as null, i.e. "no meeting-point override,
     // use the route's start point", which is exactly today's behaviour on such a database.
+    meetingInstructions: row.meeting_instructions ?? null,
     meetingLat: row.meeting_lat ?? null,
     meetingLon: row.meeting_lon ?? null,
     invitationConfig: row.invitation_config ?? null,
@@ -1324,6 +1326,8 @@ export interface UpdateEventInput {
    *  null = clear the override (fall back to the route's start point); a value sets it. Never
    *  touches the route/GPX. */
   meetingPoint?: { lat: number; lon: number } | null;
+  /** Handled by updateEventMeetingInstructions. undefined = leave alone, null or "" = clear. */
+  meetingInstructions?: string | null;
   /** Handled by updateEventInvitationConfig (sql/062). undefined = leave alone; null = reset to automatic. */
   invitationConfig?: Record<string, unknown> | null;
   /** PROMOTE (sql/053) — written by the service via updateEventPromoteOnly, not by updateEvent. */
@@ -2408,4 +2412,23 @@ export async function deleteHalfCreatedEvent(eventId: string): Promise<void> {
     await tx.query("DELETE FROM event_members WHERE event_id = $1", [eventId]);
     await tx.query("DELETE FROM events WHERE id = $1", [eventId]);
   });
+}
+
+/** Writes events.meeting_instructions (sql/064), tolerating a database that lacks the column. */
+export async function updateEventMeetingInstructions(
+  eventId: string,
+  text: string | null,
+): Promise<void> {
+  try {
+    await execute(
+      "UPDATE events SET meeting_instructions = $2, updated_at = NOW() WHERE id = $1",
+      [eventId, text || null],
+    );
+  } catch (err) {
+    if (isMissingColumnError(err)) {
+      logger.warn({ err }, "events.meeting_instructions missing — run sql/064");
+      return;
+    }
+    throw err;
+  }
 }

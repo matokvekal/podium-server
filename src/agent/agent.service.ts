@@ -8,18 +8,27 @@ import type { Event } from "../db/types.js";
 import { sha256Hex } from "../lib/crypto.js";
 import { sumDistanceKm } from "../lib/geo.js";
 import { logger } from "../lib/logger.js";
-import { countEventsCreatedSince, selectEventById } from "../queries/event.queries.js";
+import { mapUrl, reverseGeocode } from "../lib/reverseGeocode.js";
+import {
+  countEventsCreatedSince,
+  selectEventById,
+  updateEventInvitationConfig,
+} from "../queries/event.queries.js";
 import { selectEventRouteId } from "../queries/eventRoute.queries.js";
 import { type RouteWithOwner, selectRouteById } from "../queries/routeLibrary.queries.js";
 import { applyEventToRouteSearchText } from "../queries/routeSearch.queries.js";
-import { changeEventStatus, createEvent } from "../services/event.service.js";
+import {
+  changeEventStatus,
+  createEvent,
+  updateEventDetails,
+} from "../services/event.service.js";
 import { attachLibraryRouteToEvent } from "../services/eventRoute.service.js";
 import { createRoute, updateRoute } from "../services/routeLibrary.service.js";
 import type { AgentContext } from "./agent.auth.js";
 import { AgentError } from "./agent.errors.js";
 import type { Attempt } from "./agent.idempotency.js";
 import { updateRouteElevation } from "./agent.queries.js";
-import type { DraftRideInput } from "./agent.schemas.js";
+import type { DraftPatchInput, DraftRideInput } from "./agent.schemas.js";
 import { elevationGainFromSeries } from "./elevation.js";
 import type { UploadedGpx } from "./gpx.js";
 
@@ -64,7 +73,7 @@ export async function describeAgent(agent: AgentContext) {
 export async function uploadRoute(
   userId: number,
   gpx: UploadedGpx,
-  options: { name?: string; routeType?: RouteWithOwner["routeType"] },
+  options: { name?: string; lang?: "en" | "he"; routeType?: RouteWithOwner["routeType"] },
   attempt: Attempt,
 ) {
   const distanceKm = sumDistanceKm(gpx.points);
@@ -98,9 +107,48 @@ export async function uploadRoute(
     elevationGainM,
     hasElevation: elevationGainM !== null,
     pointCount: gpx.points.length,
+    // Where the track starts. The meeting point may be elsewhere: these are only suggestions for
+    // the organizer to confirm or replace.
     start: { lat: first.lat, lon: first.lng },
+    startMapUrl: mapUrl(first.lat, first.lng),
+    suggestedMeetingPlace: await reverseGeocode(first.lat, first.lng, options.lang),
     warnings,
   };
+}
+
+function invitationOverrides(input: DraftPatchInput): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  if (input.subtitle) out.subtitle = input.subtitle;
+  if (input.invitationText) out.description = input.invitationText;
+  if (input.language) out.locale = input.language;
+  return Object.keys(out).length ? out : null;
+}
+
+export async function updateDraftRide(userId: number, rideId: string, input: DraftPatchInput) {
+  const event = await ownedRide(rideId, userId);
+  if (event.status !== "draft") {
+    throw new AgentError(409, "not_editable", "Only a draft can be changed through the agent API");
+  }
+  const invitation = invitationOverrides(input);
+  await updateEventDetails(rideId, userId, {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.startsAt !== undefined ? { startsAt: new Date(input.startsAt) } : {}),
+    ...(input.meetingPlace !== undefined ? { location: input.meetingPlace } : {}),
+    ...(input.meetingPoint !== undefined ? { meetingPoint: input.meetingPoint } : {}),
+    ...(input.meetingInstructions !== undefined
+      ? { meetingInstructions: input.meetingInstructions }
+      : {}),
+    ...(input.description !== undefined ? { description: input.description || null } : {}),
+    ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+    ...(input.activityType !== undefined ? { activityType: input.activityType } : {}),
+    ...(input.country !== undefined ? { country: input.country } : {}),
+    ...(input.durationMin !== undefined ? { durationMin: input.durationMin } : {}),
+    ...(input.requiresApproval !== undefined ? { requiresApproval: input.requiresApproval } : {}),
+    ...(invitation
+      ? { invitationConfig: { ...(event.invitationConfig ?? {}), v: 1 as const, ...invitation } }
+      : {}),
+  });
+  return previewRide(userId, rideId);
 }
 
 export async function createDraftRide(userId: number, input: DraftRideInput, attempt: Attempt) {
@@ -118,6 +166,7 @@ export async function createDraftRide(userId: number, input: DraftRideInput, att
       description: input.description || null,
       location: input.meetingPlace,
       meetingPoint: input.meetingPoint ?? null,
+      meetingInstructions: input.meetingInstructions || null,
       activityType: input.activityType,
       country: input.country,
       durationMin: input.durationMin,
@@ -130,6 +179,10 @@ export async function createDraftRide(userId: number, input: DraftRideInput, att
     await attempt.record({ eventId: rideId });
   }
 
+  // Outside the block above, so a resumed attempt writes it too.
+  const invitation = invitationOverrides(input);
+  if (invitation) await updateEventInvitationConfig(rideId, { v: 1, ...invitation });
+
   if ((await selectEventRouteId(rideId)) === null) {
     await attachLibraryRouteToEvent(rideId, userId, route.id);
   }
@@ -141,20 +194,30 @@ export async function previewRide(userId: number, rideId: string) {
   const routeId = await selectEventRouteId(rideId);
   const route = routeId === null ? null : await selectRouteById(routeId);
 
+
+
+  const routeStart =
+    route?.startLat != null && route.startLon != null
+      ? { lat: route.startLat, lon: route.startLon }
+      : null;
   const meetingPoint =
     event.meetingLat !== null && event.meetingLon !== null
       ? { lat: event.meetingLat, lon: event.meetingLon }
-      : route
-        ? { lat: route.startLat, lon: route.startLon }
-        : null;
+      : routeStart;
+  const invitation = (event.invitationConfig ?? {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof invitation[key] === "string" ? invitation[key] : null);
 
   // Everything the user is asked to approve. previewHash covers exactly this.
   const facts = {
     name: event.name,
+    subtitle: text("subtitle") as string | null,
+    invitationText: text("description") as string | null,
     description: event.description,
     startsAt: event.startsAt?.toISOString() ?? null,
     meetingPlace: event.location,
+    meetingInstructions: event.meetingInstructions ?? null,
     meetingPoint,
+    routeStart,
     visibility: event.visibility,
     activityType: event.activityType,
     durationMin: event.durationMin,
@@ -171,10 +234,16 @@ export async function previewRide(userId: number, rideId: string) {
     warnings.push("The start time has passed; this draft can no longer be published");
   }
 
+  if (!facts.subtitle || !facts.invitationText) {
+    warnings.push("No approved invitation subtitle or text; automatic wording will be shown");
+  }
+
   return {
     rideId: event.id,
     status: event.status,
     ...facts,
+    meetingPointMapUrl: meetingPoint ? mapUrl(meetingPoint.lat, meetingPoint.lon) : null,
+    routeStartMapUrl: routeStart ? mapUrl(routeStart.lat, routeStart.lon) : null,
     previewUrl: `${env.AGENT_WEB_BASE_URL}/events/${event.id}`,
     previewHash: sha256Hex(JSON.stringify(facts)),
     warnings,
@@ -218,11 +287,23 @@ export async function publishRide(
   }
 
   const event = await ownedRide(rideId, userId);
+  const inviteUrl = `${env.AGENT_WEB_BASE_URL}/join/${encodeURIComponent(event.code)}`;
+  const shareMessage = [
+    event.name,
+    preview.subtitle,
+    preview.invitationText && `\n${preview.invitationText}`,
+    preview.meetingPlace && `\n📍 ${preview.meetingPlace}`,
+    `\n👉 ${inviteUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
     rideId: event.id,
     status: event.status,
     code: event.code,
     eventUrl: `${env.AGENT_WEB_BASE_URL}/events/${event.id}`,
-    inviteUrl: `${env.AGENT_WEB_BASE_URL}/join/${encodeURIComponent(event.code)}`,
+    inviteUrl,
+    shareMessage,
+    whatsappUrl: `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
   };
 }

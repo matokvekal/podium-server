@@ -88,6 +88,7 @@ export function toEventSummary(event: Event | EventListItem) {
     // (it is styling for a link anyone can already open), so it is on the summary: the share
     // sheet on a card renders the same invitation the event page does.
     invitationConfig: event.invitationConfig,
+    meetingInstructions: event.meetingInstructions ?? null,
     // Free-text region/area (sql/009-events-area.sql). On the SUMMARY so the edit form
     // prefills it, the "Find Rides" list can sort by it, and a card can show it — the
     // client already sends it on create/PATCH and reads it back here.
@@ -254,6 +255,7 @@ export function toEventDetail(
     location: canSeeInfo ? summary.location : null,
     area: canSeeInfo ? summary.area : null,
     meetingPoint: canSeeInfo ? summary.meetingPoint : null,
+    meetingInstructions: canSeeInfo ? summary.meetingInstructions : null,
     requiresBib: event.requiresBib,
     description: canSeeInfo ? event.description : null,
     // The medal dedication — organizers only (creator or ride manager); every rider gets null
@@ -479,6 +481,7 @@ function toSharedRideCard(member: SharedRideMember) {
     location: null,
     area: null,
     meetingPoint: null,
+    meetingInstructions: null,
   };
 }
 

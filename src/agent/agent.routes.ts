@@ -17,6 +17,7 @@ import { requireIdempotencyKey, runIdempotent } from "./agent.idempotency.js";
 import { discoveryDocument, openApiDocument } from "./agent.openapi.js";
 import { revokeAgentToken } from "./agent.queries.js";
 import {
+  draftPatchSchema,
   draftRideSchema,
   publishSchema,
   rideParamsSchema,
@@ -27,6 +28,7 @@ import {
   describeAgent,
   previewRide,
   publishRide,
+  updateDraftRide,
   uploadRoute,
 } from "./agent.service.js";
 import { parseUploadedGpx } from "./gpx.js";
@@ -149,6 +151,20 @@ agentRouter.get(
     const { rideId } = rideParamsSchema.parse(req.params);
     req.agentAudit!.eventId = rideId;
     res.status(200).json({ data: await previewRide(req.agent!.userId, rideId) });
+  }),
+);
+
+// Corrections before publishing. Repeating the same change is harmless, so no Idempotency-Key.
+agentRouter.patch(
+  "/rides/:rideId",
+  ...authenticated,
+  requireScope("rides:draft"),
+  drafts,
+  handle(async (req, res) => {
+    const { rideId } = rideParamsSchema.parse(req.params);
+    const input = draftPatchSchema.parse(req.body);
+    req.agentAudit!.eventId = rideId;
+    res.status(200).json({ data: await updateDraftRide(req.agent!.userId, rideId, input) });
   }),
 );
 
