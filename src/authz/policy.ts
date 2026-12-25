@@ -65,6 +65,8 @@ function isRiding(ctx: EventContext): boolean {
 
 function canSeeEventExists(actor: Actor, ctx: EventContext): boolean {
   if (isStaff(ctx)) return true;
+  // A draft has not been published: it exists for its organizers only, whatever its visibility.
+  if (ctx.event.status === "draft") return false;
   // A participation row is a key in its own right: the whole closed-ride story is that an
   // organizer shares a link, riders ask to join, and an approved rider then sees the ride.
   if (ctx.participation !== "none" && ctx.participation !== "rejected") return true;

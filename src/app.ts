@@ -5,6 +5,7 @@ import express, { type Express } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import { agentRouter } from "./agent/agent.routes.js";
 import { env } from "./config/env.js";
 import { PROFILE_IMAGES_URL_PREFIX } from "./config/profile-images.js";
 import { RIDE_IMAGE_UPLOAD_MAX_BYTES, RIDE_IMAGE_UPLOAD_MIME_TYPES } from "./config/ride-image-uploads.js";
@@ -201,6 +202,7 @@ export function createApp(): Express {
     app.use(PROFILE_IMAGES_URL_PREFIX, express.static(env.PROFILE_IMAGES_DIR, imageStatic));
   }
 
+  app.use("/api/v1/agent", agentRouter);
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", userRouter);
   app.use("/api/v1/profile-images", profileImagesRouter);

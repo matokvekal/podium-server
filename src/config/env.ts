@@ -125,6 +125,9 @@ const envSchema = z.object({
   // (api.domain.com), so a relative "/uploads/..." would resolve against the wrong origin.
   PUBLIC_BASE_URL: z.string().optional(),
 
+  // Origin of the WEB app, for the ride and invitation links the agent API returns.
+  AGENT_WEB_BASE_URL: z.url().default("https://el-nino.site"),
+
   // Preset art (assets/presets/), which ships WITH the code and is read-only at runtime.
   // Unlike UPLOADS_DIR this is meant to be replaced by every deploy.
   ASSETS_DIR: z.string().optional(),

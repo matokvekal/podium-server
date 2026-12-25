@@ -1283,7 +1283,7 @@ export async function getSharedRideGroup(
   const actor = await buildActor(viewerId);
   const members: SharedRideMember[] = [];
   for (const candidate of candidates) {
-    if (candidate.status === "cancelled" || candidate.status === "finished") continue;
+    if (["cancelled", "finished", "draft"].includes(candidate.status)) continue;
 
     // ⚠ VISIBILITY DOES NOT DECIDE MEMBERSHIP HERE, AND MUST NOT.
     //   This used to run getEventForViewer and skip a member it answered 404 for, i.e. any
